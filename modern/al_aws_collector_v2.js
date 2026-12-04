@@ -304,6 +304,9 @@ class AlAwsCollectorV2 {
             const azCollectResponse = await this._azcollectc.register(regValues);
             const newCollectorId = azCollectResponse.collector ? azCollectResponse.collector.id : 'none';
             await alAwsCommon.setEnvAsync({ collector_id: newCollectorId });
+            // Keep in-process id in sync so same-invocation get/put config use the new collector.
+            this._collectorId = newCollectorId;
+            process.env.collector_id = newCollectorId;
             return newCollectorId;
         } catch (error) {
             throw new Error('AWSC0003 registration error: ' + error);
@@ -608,6 +611,44 @@ class AlAwsCollectorV2 {
             event.ResourceProperties.StackName : regValues.stackName;
         return statckName;
     }
+
+    /**
+     * Get the collector configuration from azcollect service
+     * @param {*} getConfigInput - optional input to get collector config
+     * @returns the collector configuration from azcollect service 
+     */
+    async getCollectorConfig(getConfigInput = {}) {
+        let collector = this;
+        const configInput = { collectorId: this._collectorId, ...getConfigInput };
+        try {
+            await collector.updateApiEndpoints();
+            logger.debug(`AWSC0025 Fetching collector config: ${JSON.stringify(configInput)}`);
+            return await collector._azcollectc.getCollectorConfig(configInput);
+        }
+        catch (error) {
+            logger.error(`AWSC0023 Error fetching collector config: ${error.message}`);
+            throw error;
+        }
+    }
+
+    /**
+     * Update the collector configuration in azcollect service
+     * @param {*} updateConfigInput - optional input to update collector config
+     * @param {*} updateStateBody - optional input to update collector state
+     * @returns response from azcollect service after updating the collector configuration
+     */
+    async updateCollectorConfig(updateConfigInput, updateStateBody) {
+        const configInput = { collectorId: this._collectorId, ...updateConfigInput };
+        try {
+            await this.updateApiEndpoints();
+            return await this._azcollectc.updateCollectorStateConfig(configInput, updateStateBody);
+        }
+        catch (error) {
+            logger.error(`AWSC0024 Error updating collector config: ${error.message}`);
+            throw error;
+        }
+    }
+
     /**
      * process the event by formatting and sending to alertlogic ingest service
      * @param {*} event 
