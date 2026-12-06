@@ -48,7 +48,7 @@
       "minimatch": "^3.1.5",
       "cli": "^1.0.1"
     },
-    "minimatch": "^11.0.9"
+    "minimatch": "^11.0.10"
   },
   "author": "Alert Logic Inc."
 }
