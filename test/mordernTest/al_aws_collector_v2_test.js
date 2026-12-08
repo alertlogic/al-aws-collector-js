@@ -697,4 +697,89 @@ describe('AlAwsCollectorV2 tests', function () {
             sinon.assert.calledOnce(sendLmcstatsStub);
         });
     });
+
+    describe('getCollectorConfig / updateCollectorConfig', function () {
+        const mockCollectorConfig = {
+            pawsCreds: { clientId: 'client-id' },
+            pawsAimsCreds: { aimsAccessKey: 'key' },
+            pawsConfig: { since: '2025-06-09T10:20:09.097Z', until: '2025-06-09T11:20:09.097Z' }
+        };
+
+        afterEach(function () {
+            if (m_alCollector.AzcollectC.prototype.getCollectorConfig &&
+                m_alCollector.AzcollectC.prototype.getCollectorConfig.restore) {
+                alStub.restore(m_alCollector.AzcollectC, 'getCollectorConfig');
+            }
+            if (m_alCollector.AzcollectC.prototype.updateCollectorStateConfig &&
+                m_alCollector.AzcollectC.prototype.updateCollectorStateConfig.restore) {
+                alStub.restore(m_alCollector.AzcollectC, 'updateCollectorStateConfig');
+            }
+        });
+
+        it('getCollectorConfig injects collectorId and returns config', async function () {
+            const getConfigStub = alStub.mock(m_alCollector.AzcollectC, 'getCollectorConfig', () => {
+                return Promise.resolve(mockCollectorConfig);
+            });
+
+            const creds = await AlAwsCollectorV2.load();
+            const collector = new AlAwsCollectorV2(
+                context, 'cwe', AlAwsCollectorV2.IngestTypes.LOGMSGS, '1.0.0', creds, function () { });
+
+            const result = await collector.getCollectorConfig();
+            assert.deepStrictEqual(result, mockCollectorConfig);
+            sinon.assert.calledOnce(getConfigStub);
+            sinon.assert.calledWith(getConfigStub, sinon.match({ collectorId: 'collector-id' }));
+        });
+
+        it('getCollectorConfig propagates azcollect errors', async function () {
+            alStub.mock(m_alCollector.AzcollectC, 'getCollectorConfig', () => {
+                return Promise.reject(new Error('get config error'));
+            });
+
+            const creds = await AlAwsCollectorV2.load();
+            const collector = new AlAwsCollectorV2(
+                context, 'cwe', AlAwsCollectorV2.IngestTypes.LOGMSGS, '1.0.0', creds, function () { });
+
+            await assert.rejects(
+                () => collector.getCollectorConfig(),
+                /get config error/
+            );
+        });
+
+        it('updateCollectorConfig injects collectorId and forwards body', async function () {
+            const updateBody = Object.assign({}, mockCollectorConfig, {
+                pawsConfig: { since: '2025-06-09T12:00:00.000Z', until: '2025-06-09T13:00:00.000Z' }
+            });
+            const updateConfigStub = alStub.mock(m_alCollector.AzcollectC, 'updateCollectorStateConfig',
+                () => Promise.resolve({ ok: true }));
+
+            const creds = await AlAwsCollectorV2.load();
+            const collector = new AlAwsCollectorV2(
+                context, 'cwe', AlAwsCollectorV2.IngestTypes.LOGMSGS, '1.0.0', creds, function () { });
+
+            const result = await collector.updateCollectorConfig({}, updateBody);
+            assert.deepStrictEqual(result, { ok: true });
+            sinon.assert.calledOnce(updateConfigStub);
+            sinon.assert.calledWith(
+                updateConfigStub,
+                sinon.match({ collectorId: 'collector-id' }),
+                updateBody
+            );
+        });
+
+        it('updateCollectorConfig propagates azcollect errors', async function () {
+            alStub.mock(m_alCollector.AzcollectC, 'updateCollectorStateConfig', () => {
+                return Promise.reject(new Error('put config error'));
+            });
+
+            const creds = await AlAwsCollectorV2.load();
+            const collector = new AlAwsCollectorV2(
+                context, 'cwe', AlAwsCollectorV2.IngestTypes.LOGMSGS, '1.0.0', creds, function () { });
+
+            await assert.rejects(
+                () => collector.updateCollectorConfig({}, mockCollectorConfig),
+                /put config error/
+            );
+        });
+    });
 });
